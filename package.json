@@ -1,0 +1,12 @@
+{
+  "name": "gorilla-night-shift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gioco VR horror per Meta Quest: gorilla in turno di notte, locomozione stile Gorilla Tag.",
+  "scripts": {
+    "test": "node tests/locomotion.test.mjs && node tests/terminal.test.mjs && node tests/net.test.mjs",
+    "start": "python3 -m http.server 8080",
+    "build:single": "python3 tools/build-single.py"
+  }
+}

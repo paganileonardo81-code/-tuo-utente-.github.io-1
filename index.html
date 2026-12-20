@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gorilla Night Shift</title>
+  <meta name="theme-color" content="#05070d">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #05070d; color: #e8f1ff; font-family: system-ui, sans-serif; overflow: hidden; }
+    #info { position: fixed; left: 16px; bottom: 72px; max-width: 46ch; font-size: .9rem; line-height: 1.45; color: #8fa3c4; }
+    #info strong { color: #e8f1ff; font-size: 1.05rem; letter-spacing: .12em; text-transform: uppercase; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="info">
+    <strong>Gorilla Night Shift</strong><br>
+    Metti il visore e premi "ENTER VR". Muovi le braccia e spingi contro pavimento, muri e casse per correre e saltare.<br>
+    Tasto Y: accende e spegne la torcia. Computer vicino al ceppo: nome, codice stanza, turno e voce. Fuori dal visore: tasto F per la torcia, clic sul terminale col mouse.
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="module" src="./src/main.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(function () {});
+  </script>
+</body>
+</html>
