@@ -1,0 +1,136 @@
+name: Release (file HTML e APK per Quest)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+      - run: python3 tools/build-single.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: html
+          path: dist/gorilla-night-shift.html
+      - name: Allega alla release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/gorilla-night-shift.html
+          generate_release_notes: true
+
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      APP_ID: io.github.gorillanightshift
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Indirizzo del gioco
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          if [ "${REPO,,}" = "${OWNER}.github.io" ]; then SUB=""; else SUB="${REPO}/"; fi
+          echo "HOST=${OWNER}.github.io" >> "$GITHUB_ENV"
+          echo "BASE=/${SUB}" >> "$GITHUB_ENV"
+          echo "URL=https://${OWNER}.github.io/${SUB}" >> "$GITHUB_ENV"
+          VERSION="${GITHUB_REF_NAME#v}"
+          case "$GITHUB_REF" in refs/tags/*) ;; *) VERSION="0.0.${GITHUB_RUN_NUMBER}" ;; esac
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: Controlla che il gioco sia online
+        run: |
+          if ! curl -fsSL "${URL}manifest.json" > /dev/null; then
+            echo "::error::${URL} non risponde. Attiva GitHub Pages e aspetta il primo deploy."
+            exit 1
+          fi
+
+      - name: Chiave di firma
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p twa && cd twa
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android.keystore
+            echo "STOREPASS=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore android.keystore -alias gns -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass gorilla-night-shift -keypass gorilla-night-shift -dname "CN=Gorilla Night Shift"
+            echo "STOREPASS=gorilla-night-shift" >> "$GITHUB_ENV"
+          fi
+
+      - name: Impronta della chiave
+        run: |
+          echo "Package: $APP_ID"
+          keytool -list -v -keystore twa/android.keystore -storepass "$STOREPASS" | grep -i "SHA256:"
+
+      - name: Progetto Android
+        run: |
+          cd twa
+          npm install -g @meta-quest/bubblewrap-cli
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          cat > twa-manifest.json <<EOF
+          {
+            "packageId": "$APP_ID",
+            "host": "$HOST",
+            "name": "Gorilla Night Shift",
+            "launcherName": "Night Shift",
+            "display": "standalone",
+            "orientation": "landscape",
+            "themeColor": "#05070d",
+            "navigationColor": "#05070d",
+            "backgroundColor": "#05070d",
+            "enableNotifications": false,
+            "startUrl": "$BASE",
+            "iconUrl": "${URL}icons/icon-512.png",
+            "maskableIconUrl": "${URL}icons/icon-512.png",
+            "webManifestUrl": "${URL}manifest.json",
+            "appVersion": "$VERSION",
+            "appVersionName": "$VERSION",
+            "appVersionCode": ${{ github.run_number }},
+            "horizonOSAppMode": "immersive",
+            "fallbackType": "customtabs",
+            "signingKey": { "path": "./android.keystore", "alias": "${{ secrets.ANDROID_KEY_ALIAS || 'gns' }}" }
+          }
+          EOF
+          bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
+
+      - name: Costruisci l'APK
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.STOREPASS }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ env.STOREPASS }}
+        run: |
+          cd twa
+          bubblewrap build --skipPwaValidation
+          cp app-release-signed.apk "../gorilla-night-shift-${VERSION}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: gorilla-night-shift-*.apk
+
+      - name: Allega alla release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: gorilla-night-shift-*.apk
+          generate_release_notes: true
